@@ -1,69 +1,89 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from '@docusaurus/router';
 
 interface LanguageIncludeProps {
-    page: string; // e.g. 'code-basics
-    section: string; // e.g. 'project-structure'
+    page: string;
+    section: string;
 }
 
-export default function LanguageInclude({ page, section}: LanguageIncludeProps) {
-    const [currentLang, setCurrentLang] = useState('');
+const BASE_URL = '/teams-ai/';
+
+const LANGUAGE_DISPLAY_NAMES = {
+    typescript: "TypeScript",
+    csharp: "C#",
+    python: "Python"
+};
+
+// Marker for content sections marked "not applicable" or "n/a" in *.incl.md; section will be skipped
+const NOT_APPLICABLE = "NOT APPLICABLE";
+
+export default function LanguageInclude({ page, section }: LanguageIncludeProps) {
     const [content, setContent] = useState<string>('');
     const [loading, setLoading] = useState(true);
 
     const location = useLocation();
 
-    // Marker for content sections marked "not applicable" or "n/a" in *.incl.md; section will be skipped
-    const notApplicable = "NOT APPLICABLE"
+    const currentLang = useMemo(() => {
+        const pathname = location.pathname;
+        const pathParts = pathname.split('/').filter(part => part.length > 0);
+        const basePath = BASE_URL.replace(/\//g, '');
+        const basePathIndex = pathParts.indexOf(basePath);
+        const lang = pathParts[basePathIndex + 1];
+        return lang in LANGUAGE_DISPLAY_NAMES ? lang : 'typescript';
+    }, [location.pathname]);
 
-    // Get documentation language from URL param
-    useEffect(() => {
-        const urlParams = new URLSearchParams(location.search);
-        const lang = urlParams.get('lang');
+    const extractSection = (content: string, sectionName: string): string => {
+        const commentRegex = new RegExp(
+            // Format: <!-- section-name --> | <!--section-name--> with positive lookahead to next section or end of string
+            `<!--\\s*${sectionName}\\s*-->\\s*([\\s\\S]*?)(?=<!--\\s*[\\w-]+\\s*-->|$)`,
+            'i'
+        );
         
-        // Validate supported languages
-        const supportedLanguages = ['typescript', 'csharp', 'python'];
-        const validLang = lang && supportedLanguages.includes(lang) ? lang : null;
-        
-        setCurrentLang(validLang || '');
-    }, [location]);
+        const match = content.match(commentRegex);
+        if (!match) return '';
 
-    // Load language-specific content
+        const sectionContent = match[1].trim();
+
+        // Used when a section is needed for 1 or 2 languages but not all three. 
+        // This shows a skipped section is intentional as opposed to missing.
+        const notApplicableRegex = /^(not applicable|n\/a)\s*$/i;
+        
+        return notApplicableRegex.test(sectionContent) ? NOT_APPLICABLE : sectionContent;
+    };
+
+
     useEffect(() => {
         const loadContent = async () => {
             setLoading(true);
-
             try {
-                const response = await fetch(`/${page}/${currentLang}.incl.md`);
-
-                if (response.ok) {
-                    const text = await response.text();
-                    const sectionContent = extractSection(text, section);
-                    setContent(sectionContent);
-                }
+                const url = `${BASE_URL}${page}/${currentLang}.incl.md`;
+                const response = await fetch(url);
+                const text = response.ok ? await response.text() : '';
+                setContent(extractSection(text, section));
             } catch (error) {
                 console.error('Error loading language content:', error);
+                setContent('');
             } finally {
                 setLoading(false);
             }
         };
 
         loadContent();
-    }, [currentLang, extractSection, page, section]);
+    }, [currentLang, page, section]);
 
     if (loading) {
-        return <div>Loading...</div>
+        return <div>Loading...</div>;
     }
-
+    
     if (!currentLang) {
-        return <div>No programming language specified.</div>
+        return <div>No programming language specified.</div>;
     }
 
     if (!content) {
-        return <div>`Documentation for this section has not yet but implemented for ${currentLang}`</div>
+        return <div>Documentation for this section in {LANGUAGE_DISPLAY_NAMES[currentLang]} has not yet been implemented</div>;
     }
 
-    if (content === notApplicable) {
+    if (content === NOT_APPLICABLE) {
         return null;
     }
 
@@ -72,33 +92,4 @@ export default function LanguageInclude({ page, section}: LanguageIncludeProps) 
             <div dangerouslySetInnerHTML={{ __html: content }} />
         </div>
     );
-
-    // Extract a section from markdown content *.incl.md
-    function extractSection(content: string, sectionName: string): string {
-        const commentRegex = new RegExp(
-            // format: <!-- section-name --> | <!--section-name--> with positive lookahead to next section or end of string
-            `<!--\\s*${sectionName}\\s*-->\\s*([\\s\\S]*?)(?=<!--\\s*[\\w-]+\\s*-->|$)`,
-            'i'
-        );
-        
-        const contentCheck = content.match(commentRegex);
-
-        if (contentCheck) {
-            const sectionContent = contentCheck[1].trim();
-            
-            // Check if content section indicates 'not applicable'; it will be skipped
-            // This is for if a section applies to one or two programming languages but not all three
-            const notApplicableRegex = new RegExp(`^(not applicable|n\/a)\s*$`, 'i')
-            
-            if (notApplicableRegex.test(sectionContent)) {
-                return notApplicable;
-            }
-
-            return sectionContent;
-        }
-
-        // Fallback: return empty string if section not found
-        return '';
-    }
-
 }
