@@ -45,10 +45,15 @@ const config: Config = {
                 blog: false,
                 docs: {
                     routeBasePath: '/',
-                    path: 'docs/main',
+                    path: 'docs',
                     sidebarPath: './sidebars.ts',
                     sidebarCollapsed: false,
                     editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
+                    exclude: [
+                        "**/*.incl.md",
+                        "**/LLM.md",
+                        "**/docs-old/**"
+                    ]
                 },
                 theme: {
                     customCss: ['./src/css/custom.css', './src/css/code-blocks.css'],
@@ -56,44 +61,8 @@ const config: Config = {
             } satisfies Preset.Options,
         ],
     ],
-
     plugins: [
-        [
-            '@docusaurus/plugin-content-docs',
-            {
-                id: 'typescript',
-                path: 'docs/typescript',
-                routeBasePath: '/typescript',
-                sidebarPath: './sidebars.ts',
-                sidebarCollapsed: true,
-                editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
-                exclude: ["**/LLMs.md"],
-            } satisfies Partial<DocsPlugin.PluginOptions>,
-        ],
-        [
-            '@docusaurus/plugin-content-docs',
-            {
-                id: 'csharp',
-                path: 'docs/csharp',
-                routeBasePath: '/csharp',
-                sidebarPath: './sidebars.ts',
-                sidebarCollapsed: true,
-                editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
-                exclude: ["**/observability/*", "**/LLMs.md"]
-            } satisfies Partial<DocsPlugin.PluginOptions>,
-        ],
-        [
-            '@docusaurus/plugin-content-docs',
-            {
-                id: 'python',
-                path: 'docs/python',
-                routeBasePath: '/python',
-                sidebarPath: './sidebars.ts',
-                sidebarCollapsed: true,
-                editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
-                exclude: ["**/LLMs.md"],
-            } satisfies Partial<DocsPlugin.PluginOptions>,
-        ],
+        require('./plugins/language-docs-plugin.js'),
     ],
     themes: [
         '@docusaurus/theme-mermaid',
@@ -102,7 +71,7 @@ const config: Config = {
         ({
             hashed: true,
             language: ['en'],
-            docsRouteBasePath: ['/', '/typescript', '/csharp', '/python'],
+            docsRouteBasePath: ['/'],
             indexDocs: true,
             indexPages: true,
             highlightSearchTermsOnTargetPage: true
@@ -127,29 +96,24 @@ const config: Config = {
             },
             items: [
                 {
-                    to: 'typescript',
+                    type: 'dropdown',
+                    label: 'Language',
                     position: 'left',
-                    label: 'Typescript',
-                },
-                {
-                    to: 'csharp',
-                    position: 'left',
-                    label: 'C#',
-                },
-                {
-                    to: 'python',
-                    position: 'left',
-                    label: 'Python',
-                },
-                {
-                    type: 'localeDropdown',
-                    position: 'right',
-                },
-                {
-                    href: 'https://github.com/microsoft/teams-ai/tree/main',
-                    position: 'right',
-                    className: 'header-github-link',
-                },
+                    items: [
+                        {
+                            label: "TypeScript",
+                            to: '/typescript/getting-started',
+                        },
+                        {
+                            label: 'C#',
+                            'to': '/csharp/getting-started'
+                        },
+                        {
+                            label: 'Python',
+                            to: 'python/getting-started'
+                        }
+                    ]
+                }
             ],
         },
         footer: {
@@ -243,6 +207,11 @@ const config: Config = {
                 'json',
             ],
         },
+        mdx: {
+            components: {
+                LanguageInclude: require.resolve('./src/components/LanguageInclude.tsx')
+            }
+        }
     } satisfies Preset.ThemeConfig,
 };
 
