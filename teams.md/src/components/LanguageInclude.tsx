@@ -23,14 +23,8 @@ export default function LanguageInclude({ page, section }: LanguageIncludeProps)
 
     const location = useLocation();
 
-    const currentLang = useMemo(() => {
-        const pathname = location.pathname;
-        const pathParts = pathname.split('/').filter(part => part.length > 0);
-        const basePath = BASE_URL.replace(/\//g, '');
-        const basePathIndex = pathParts.indexOf(basePath);
-        const lang = pathParts[basePathIndex + 1];
-        return lang in LANGUAGE_DISPLAY_NAMES ? lang : 'typescript';
-    }, [location.pathname]);
+    const pathSegments = location.pathname.split('/').filter(Boolean);
+    const language = pathSegments[1] || 'typescript';
 
     const extractSection = (content: string, sectionName: string): string => {
         const commentRegex = new RegExp(
@@ -56,7 +50,7 @@ export default function LanguageInclude({ page, section }: LanguageIncludeProps)
         const loadContent = async () => {
             setLoading(true);
             try {
-                const url = `${BASE_URL}${page}/${currentLang}.incl.md`;
+                const url = `${BASE_URL}${page}/${language}.incl.md`;
                 const response = await fetch(url);
                 const text = response.ok ? await response.text() : '';
                 setContent(extractSection(text, section));
@@ -69,18 +63,15 @@ export default function LanguageInclude({ page, section }: LanguageIncludeProps)
         };
 
         loadContent();
-    }, [currentLang, page, section]);
+    }, [language, page, section]);
 
     if (loading) {
         return <div>Loading...</div>;
     }
-    
-    if (!currentLang) {
-        return <div>No programming language specified.</div>;
-    }
+
 
     if (!content) {
-        return <div>Documentation for this section in {LANGUAGE_DISPLAY_NAMES[currentLang]} has not yet been implemented</div>;
+        return <div>Documentation for this section in {LANGUAGE_DISPLAY_NAMES[language]} has not yet been implemented</div>;
     }
 
     if (content === NOT_APPLICABLE) {
@@ -88,8 +79,6 @@ export default function LanguageInclude({ page, section }: LanguageIncludeProps)
     }
 
     return (
-        <div className="language-include">
-            <div dangerouslySetInnerHTML={{ __html: content }} />
-        </div>
+        <div dangerouslySetInnerHTML={{ __html: content }} />
     );
 }
