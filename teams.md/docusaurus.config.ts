@@ -53,6 +53,21 @@ const config: Config = {
                         "**/*.incl.md",
                         "**/LLM.md",
                         "**/docs-old/**"
+                    ], 
+                    remarkPlugins: [
+                        [
+                            require('./src/plugins/language-include-plugin.js'),
+                            {
+                                docRoots: [
+                                    path.join(__dirname, 'docs'),
+                                    // Do we need to support versioned docs/locales? E.g.
+                                    // path.join(__dirname, 'i18n/en/docusaurus-plugin-content-docs/current)
+                                ],
+                                languages: ['typescript', 'csharp', 'python'],
+                                // override for include file naming
+                                resolveInclude: ({page, language}) => `${page}/${language}.incl.md`
+                            }
+                        ]
                     ]
                 },
                 theme: {
@@ -62,7 +77,69 @@ const config: Config = {
         ],
     ],
     plugins: [
-        require('./plugins/language-docs-plugin.js'),
+        // THIS WON'T WORK, OK?
+        // [
+        //     '@docusaurus/plugin-content-docs',
+        //     {
+        //       id: 'typescript',
+        //       path: 'docs',
+        //       routeBasePath: 'typescript',
+        //       sidebarPath: './sidebars.ts',
+        //       exclude: ['**/*.incl.md', '**/LLM.md', '**/docs-old/**'],
+        //       remarkPlugins: [
+        //         [require('./src/plugins/language-include-plugin.js'), {
+        //           docRoots: [path.join(__dirname, 'docs')],
+        //           languages: ['typescript', 'csharp', 'python'],
+        //           searchForPageDir: true
+        //         }]
+        //       ],
+        //     },
+        //   ],
+        //   // C# docs
+        //   [
+        //     '@docusaurus/plugin-content-docs',
+        //     {
+        //       id: 'csharp',
+        //       path: 'docs',
+        //       routeBasePath: 'csharp',
+        //       sidebarPath: './sidebars.ts',
+        //       exclude: ['**/*.incl.md', '**/LLM.md', '**/docs-old/**'],
+        //       remarkPlugins: [
+        //         [require('./src/plugins/language-include-plugin.js'), {
+        //           docRoots: [path.join(__dirname, 'docs')],
+        //           languages: ['typescript', 'csharp', 'python'],
+        //           searchForPageDir: true
+        //         }]
+        //       ],
+        //     },
+        //   ],
+        //   // Python docs
+        //   [
+        //     '@docusaurus/plugin-content-docs',
+        //     {
+        //       id: 'python',
+        //       path: 'docs',
+        //       routeBasePath: 'python',
+        //       sidebarPath: './sidebars.ts',
+        //       exclude: ['**/*.incl.md', '**/LLM.md', '**/docs-old/**'],
+        //       remarkPlugins: [
+        //         [require('./src/plugins/language-include-plugin.js'), {
+        //           docRoots: [path.join(__dirname, 'docs')],
+        //           languages: ['typescript', 'csharp', 'python'],
+        //           searchForPageDir: true
+        //         }]
+        //       ],
+        //     },
+        //   ],
+        // When running the server, watch the *.incl.md files for changes even though they are not part of the served files
+        function languageIncludeWatchPlugin() {
+            return {
+                name: 'language-include-watch',
+                getPathsToWatch() {
+                    return [path.join(__dirname, 'docs/**/*.incl.md')];
+                }
+            }
+        }
     ],
     themes: [
         '@docusaurus/theme-mermaid',
@@ -207,11 +284,6 @@ const config: Config = {
                 'json',
             ],
         },
-        mdx: {
-            components: {
-                LanguageInclude: require.resolve('./src/components/LanguageInclude.tsx')
-            }
-        }
     } satisfies Preset.ThemeConfig,
 };
 
