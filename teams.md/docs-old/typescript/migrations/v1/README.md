@@ -3,6 +3,9 @@ sidebar_position: 2
 summary: Migration guide from Teams AI v1 to v2 highlighting the key changes and upgrade steps.
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Migrating from Teams AI v1
 
 Welcome, fellow agent developer! You've made it through a full major release of Teams AI, and now you want to take the plunge into v2. In this guide, we'll walk you through everything you need to know, from migrating core features like message handlers and auth, to optional AI features like `ActionPlanner`. We'll also discuss how you can migrate features over incrementally via the [botbuilder adapter](../BotBuilder/README.md).
@@ -19,106 +22,97 @@ npm install @microsoft/teams.apps
 
 First, migrate your `Application` class from v1 to the new `App` class.
 
-<table>
-<tr>
-<td> <strong>Teams AI v1</strong> </td> <td> <strong>Teams AI v2</strong> </td>
-</tr>
-<tr>
-<td>
+<Tabs>
+  <TabItem value="v2" label="Teams AI v2">
+    ```ts
+    import { App } from '@microsoft/teams.apps';
+    import { LocalStorage } from '@microsoft/teams.common/storage';
 
-```ts
-import {
-  ConfigurationServiceClientCredentialFactory,
-  MemoryStorage,
-  TurnContext,
-} from 'botbuilder';
-import { Application, TeamsAdapter } from '@microsoft/teams-ai';
-import * as restify from 'restify';
-
-// Create adapter.
-const adapter = new TeamsAdapter(
-    {},
-    new ConfigurationServiceClientCredentialFactory({
-        MicrosoftAppId: process.env.ENTRA_APP_CLIENT_ID,
-        MicrosoftAppPassword: process.env.ENTRA_APP_CLIENT_SECRET,
-        MicrosoftAppType: 'SingleTenant',
-        MicrosoftAppTenantId: process.env.ENTRA_APP_TENANT_ID
-    })
-);
-
-// Catch-all for errors.
-const onTurnErrorHandler = async (context: TurnContext, error: any) => {
-    console.error(`\n [onTurnError] unhandled error: ${error}`);
-    // Send a message to the user
-    await context.sendActivity('The bot encountered an error or bug.');
-};
-
-// Set the onTurnError for the singleton CloudAdapter.
-adapter.onTurnError = onTurnErrorHandler;
-
-// Create HTTP server.
-const server = restify.createServer();
-server.use(restify.plugins.bodyParser());
-
-server.listen(process.env.port || process.env.PORT || 3978, () => {
-    console.log(`\n${server.name} listening to ${server.url}`);
-});
-
-// Define storage and application
-const app = new Application<ApplicationTurnState>({
-    storage: new MemoryStorage()
-});
-
-// Listen for incoming server requests.
-server.post('/api/messages', async (req, res) => {
-    // Route received a request to adapter for processing
-    await adapter.process(req, res, async (context) => {
-        // Dispatch to application for routing
-        await app.run(context);
+    // Define app
+    const app = new App({
+      clientId: process.env.ENTRA_APP_CLIENT_ID!,
+      clientSecret: process.env.ENTRA_APP_CLIENT_SECRET!,
+      tenantId: process.env.ENTRA_TENANT_ID!,
     });
-});
-```
 
-</td>
-<td>
+    // Optionally create local storage
+    const storage = new LocalStorage();
 
-```ts
-import { App } from '@microsoft/teams.apps';
-import { LocalStorage } from '@microsoft/teams.common/storage';
+    // Listen for errors
+    app.event('error', async (client) => {
+      console.error('Error event received:', client.error);
+      if (client.activity) {
+        await app.send(
+          client.activity.conversation.id,
+          'An error occurred while processing your message.',
+        );
+      }
+    });
 
-// Define app
-const app = new App({
-  clientId: process.env.ENTRA_APP_CLIENT_ID!,
-  clientSecret: process.env.ENTRA_APP_CLIENT_SECRET!,
-  tenantId: process.env.ENTRA_TENANT_ID!,
-});
+    // App creates local server with route for /api/messages
+    // To reuse your restify or other server,
+    // create a custom `HttpPlugin`.
+    (async () => {
+      // starts the server
+      await app.start();
+    })();
+    ```
+  </TabItem>
+  <TabItem value="v1" label="Teams AI v1">
+    ```ts
+    import {
+      ConfigurationServiceClientCredentialFactory,
+      MemoryStorage,
+      TurnContext,
+    } from 'botbuilder';
+    import { Application, TeamsAdapter } from '@microsoft/teams-ai';
+    import * as restify from 'restify';
 
-// Optionally create local storage
-const storage = new LocalStorage();
-
-// Listen for errors
-app.event('error', async (client) => {
-  console.error('Error event received:', client.error);
-  if (client.activity) {
-    await app.send(
-      client.activity.conversation.id,
-      'An error occurred while processing your message.',
+    // Create adapter.
+    const adapter = new TeamsAdapter(
+        {},
+        new ConfigurationServiceClientCredentialFactory({
+            MicrosoftAppId: process.env.ENTRA_APP_CLIENT_ID,
+            MicrosoftAppPassword: process.env.ENTRA_APP_CLIENT_SECRET,
+            MicrosoftAppType: 'SingleTenant',
+            MicrosoftAppTenantId: process.env.ENTRA_APP_TENANT_ID
+        })
     );
-  }
-});
 
-// App creates local server with route for /api/messages
-// To reuse your restify or other server,
-// create a custom `HttpPlugin`.
-(async () => {
-  // starts the server
-  await app.start();
-})();
-```
+    // Catch-all for errors.
+    const onTurnErrorHandler = async (context: TurnContext, error: any) => {
+        console.error(`\n [onTurnError] unhandled error: ${error}`);
+        // Send a message to the user
+        await context.sendActivity('The bot encountered an error or bug.');
+    };
 
-</td>
-</tr>
-</table>
+    // Set the onTurnError for the singleton CloudAdapter.
+    adapter.onTurnError = onTurnErrorHandler;
+
+    // Create HTTP server.
+    const server = restify.createServer();
+    server.use(restify.plugins.bodyParser());
+
+    server.listen(process.env.port || process.env.PORT || 3978, () => {
+        console.log(`\n${server.name} listening to ${server.url}`);
+    });
+
+    // Define storage and application
+    const app = new Application<ApplicationTurnState>({
+        storage: new MemoryStorage()
+    });
+
+    // Listen for incoming server requests.
+    server.post('/api/messages', async (req, res) => {
+        // Route received a request to adapter for processing
+        await adapter.process(req, res, async (context) => {
+            // Dispatch to application for routing
+            await app.run(context);
+        });
+    });
+    ```
+  </TabItem>
+</Tabs>
 
 ## Migrate activity handlers
 
@@ -126,52 +120,43 @@ Both Teams AI v1 and v2 are built atop incoming `Activity` requests, which trigg
 
 ### Message handlers
 
-<table>
-<tr>
-<td> <strong>Teams AI v1</strong> </td> <td> <strong>Teams AI v2</strong> </td>
-</tr>
-<tr>
-<td>
-
-```ts
-// triggers when user sends "/hi" or "@bot /hi"
-app.message("/hi", async (context) => {
-  await context.sendActivity("Hi!");
-});
-// listen for ANY message to be received
-app.activity(
-  ActivityTypes.Message,
-  async (context) => {
-    // echo back users request
-    await context.sendActivity(
-      `you said: ${context.activity.text}`
+<Tabs>
+  <TabItem value="v1" label="Teams AI v1">
+    ```ts
+    // triggers when user sends "/hi" or "@bot /hi"
+    app.message("/hi", async (context) => {
+      await context.sendActivity("Hi!");
+    });
+    // listen for ANY message to be received
+    app.activity(
+      ActivityTypes.Message,
+      async (context) => {
+        // echo back users request
+        await context.sendActivity(
+          `you said: ${context.activity.text}`
+        );
+      }
     );
-  }
-);
-```
-
-</td>
-<td>
-
-```ts
-// triggers when user sends "/hi" or "@bot /hi"
-app.message('/hi', async (client) => {
-  // SDK does not auto send typing indicators
-  await client.send({ type: 'typing' });
-  await client.send("Hi!");
-});
-// listen for ANY message to be received
-app.on('message', async (client) => {
-  await client.send({ type: 'typing' });
-  await client.send(
-    `you said "${client.activity.text}"`
-  );
-});
-```
-
-</td>
-</tr>
-</table>
+    ```
+  </TabItem>
+  <TabItem value="v2" label="Teams AI v2">
+    ```ts
+    // triggers when user sends "/hi" or "@bot /hi"
+    app.message('/hi', async (client) => {
+      // SDK does not auto send typing indicators
+      await client.send({ type: 'typing' });
+      await client.send("Hi!");
+    });
+    // listen for ANY message to be received
+    app.on('message', async (client) => {
+      await client.send({ type: 'typing' });
+      await client.send(
+        `you said "${client.activity.text}"`
+      );
+    });
+    ```
+  </TabItem>
+</Tabs>
 
 ### Task modules
 
