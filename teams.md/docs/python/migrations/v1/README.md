@@ -3,6 +3,9 @@ sidebar_position: 2
 summary: Migration guide from Teams AI v1 to v2 highlighting the key changes and upgrade steps for Python.
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Migrating from Teams AI v1
 
 Welcome, fellow agent developer! You've made it through a full major release of Teams AI, and now you want to take the plunge into v2. In this guide, we'll walk you through everything you need to know, from migrating core features like message handlers and auth, to optional AI features. 
@@ -19,126 +22,116 @@ uv add microsoft-teams-apps
 
 First, migrate your `Application` class from v1 to the new `App` class.
 
-<table>
-<tr>
-<td> <strong>Teams AI v1</strong> </td> <td> <strong>Teams AI v2</strong> </td>
-</tr>
-<tr>
-<td>
+<Tabs>
+  <TabItem value="v2" label="Teams AI v2">
+    ```python
+    # in main.py
+    import asyncio
+    import logging
 
-```python
-# in api.py
-from http import HTTPStatus
+    from microsoft.teams.api import MessageActivity
+    from microsoft.teams.apps import ActivityContext, App, ErrorEvent
+    from microsoft.teams.common import LocalStorage
 
-from aiohttp import web
-from botbuilder.core.integration import aiohttp_error_middleware
+    logger = logging.getLogger(__name__)
 
-from bot import app
+    # Define the app
+    app = App()
 
-routes = web.RouteTableDef()
+    # Optionally create local storage
+    storage: LocalStorage[str] = LocalStorage()
+
+    @app.on_message
+    async def handle_message(ctx: ActivityContext[MessageActivity]):
+        await ctx.send(f"You said '{ctx.activity.text}'")
+
+    # Listen for errors
+    @app.event("error")
+    async def handle_error(event: ErrorEvent) -> None:
+        """Handle errors."""
+        logger.error(f"Error occurred: {event.error}")
+        if event.context:
+            logger.warning(f"Context: {event.context}")
 
 
-@routes.post("/api/messages")
-async def on_messages(req: web.Request) -> web.Response:
-    res = await app.process(req)
+    if __name__ == "__main__":
+        asyncio.run(app.start())
+    ```
+  </TabItem>
+  <TabItem value="v1" label="Teams AI v1">
+    ```python
+    # in api.py
+    from http import HTTPStatus
 
-    if res is not None:
-        return res
+    from aiohttp import web
+    from botbuilder.core.integration import aiohttp_error_middleware
 
-    return web.Response(status=HTTPStatus.OK)
+    from bot import app
+
+    routes = web.RouteTableDef()
 
 
-api = web.Application(middlewares=[aiohttp_error_middleware])
-api.add_routes(routes)
+    @routes.post("/api/messages")
+    async def on_messages(req: web.Request) -> web.Response:
+        res = await app.process(req)
 
-# in app.py
-from aiohttp import web
+        if res is not None:
+            return res
 
-from api import api
-from config import Config
+        return web.Response(status=HTTPStatus.OK)
 
-if __name__ == "__main__":
-    web.run_app(api, host="localhost", port=Config.PORT)
 
-# in bot.py
-import sys
-import traceback
+    api = web.Application(middlewares=[aiohttp_error_middleware])
+    api.add_routes(routes)
 
-from botbuilder.core import TurnContext, MemoryStorage
-from teams import Application, ApplicationOptions, TeamsAdapter
-from teams.state import TurnState
+    # in app.py
+    from aiohttp import web
 
-from config import Config
+    from api import api
+    from config import Config
 
-config = Config()
-storage = MemoryStorage()
-app = Application[TurnState](
-    ApplicationOptions(
-        bot_app_id=config.APP_ID,
-        adapter=TeamsAdapter(config),
-        storage=storage
+    if __name__ == "__main__":
+        web.run_app(api, host="localhost", port=Config.PORT)
+
+    # in bot.py
+    import sys
+    import traceback
+
+    from botbuilder.core import TurnContext, MemoryStorage
+    from teams import Application, ApplicationOptions, TeamsAdapter
+    from teams.state import TurnState
+
+    from config import Config
+
+    config = Config()
+    storage = MemoryStorage()
+    app = Application[TurnState](
+        ApplicationOptions(
+            bot_app_id=config.APP_ID,
+            adapter=TeamsAdapter(config),
+            storage=storage
+        )
     )
-)
 
-@app.activity("message")
-async def on_message(context: TurnContext, _state: TurnState):
-    await context.send_activity(f"you said: {context.activity.text}")
-    return True
-
-
-@app.error
-async def on_error(context: TurnContext, error: Exception):
-    # This check writes out errors to console log .vs. app insights.
-    # NOTE: In production environment, you should consider logging this to Azure
-    #       application insights.
-    print(f"\n [on_turn_error] unhandled error: {error}", file=sys.stderr)
-    traceback.print_exc()
-
-    # Send a message to the user
-    await context.send_activity("The bot encountered an error or bug.")
-
-```
-
-</td>
-<td>
-
-```python
-# in main.py
-import asyncio
-import logging
-
-from microsoft.teams.api import MessageActivity
-from microsoft.teams.apps import ActivityContext, App, ErrorEvent
-from microsoft.teams.common import LocalStorage
-
-logger = logging.getLogger(__name__)
-
-# Define the app
-app = App()
-
-# Optionally create local storage
-storage: LocalStorage[str] = LocalStorage()
-
-@app.on_message
-async def handle_message(ctx: ActivityContext[MessageActivity]):
-    await ctx.send(f"You said '{ctx.activity.text}'")
-
-# Listen for errors
-@app.event("error")
-async def handle_error(event: ErrorEvent) -> None:
-    """Handle errors."""
-    logger.error(f"Error occurred: {event.error}")
-    if event.context:
-        logger.warning(f"Context: {event.context}")
+    @app.activity("message")
+    async def on_message(context: TurnContext, _state: TurnState):
+        await context.send_activity(f"you said: {context.activity.text}")
+        return True
 
 
-if __name__ == "__main__":
-    asyncio.run(app.start())
-```
+    @app.error
+    async def on_error(context: TurnContext, error: Exception):
+        # This check writes out errors to console log .vs. app insights.
+        # NOTE: In production environment, you should consider logging this to Azure
+        #       application insights.
+        print(f"\n [on_turn_error] unhandled error: {error}", file=sys.stderr)
+        traceback.print_exc()
 
-</td>
-</tr>
-</table>
+        # Send a message to the user
+        await context.send_activity("The bot encountered an error or bug.")
+    ```
+  </TabItem>
+</Tabs>
 
 ## Migrate activity handlers
 
@@ -146,48 +139,39 @@ Both Teams AI v1 and v2 are built atop incoming `Activity` requests, which trigg
 
 ### Message handlers
 
-<table>
-<tr>
-<td> <strong>Teams AI v1</strong> </td> <td> <strong>Teams AI v2</strong> </td>
-</tr>
-<tr>
-<td>
+<Tabs>
+  <TabItem value="v1" label="Teams AI v1">
+    ```python
+    # Triggered when user sends "hi"
+    @app.message(re.compile(r"hi", re.IGNORECASE))
+    async def greeting(context: TurnContext, _state: AppTurnState) -> bool:
+        await context.send_activity("Hi there!")
+        return True
 
-```python
-# Triggered when user sends "hi"
-@app.message(re.compile(r"hi", re.IGNORECASE))
-async def greeting(context: TurnContext, _state: AppTurnState) -> bool:
-    await context.send_activity("Hi there!")
-    return True
+    # Listens for ANY message received
+    @app.activity("message")
+    async def on_message(context: TurnContext, _state: TurnState):
+        # Echoes back what user said
+        await context.send_activity(f"you said: {context.activity.text}")
+        return True
+    ```
+  </TabItem>
+  <TabItem value="v2" label="Teams AI v2">
+    ```python
+    # Triggered when user sends "hi", "hello", or "greetings"
+    @app.on_message_pattern(re.compile(r"hello|hi|greetings"))
+    async def handle_greeting(ctx: ActivityContext[MessageActivity]) -> None:
+        await ctx.reply("Hello! How can I assist you today?")
 
-# Listens for ANY message received
-@app.activity("message")
-async def on_message(context: TurnContext, _state: TurnState):
-    # Echoes back what user said
-    await context.send_activity(f"you said: {context.activity.text}")
-    return True
-```
-
-</td>
-<td>
-
-```python
-# Triggered when user sends "hi", "hello", or "greetings"
-@app.on_message_pattern(re.compile(r"hello|hi|greetings"))
-async def handle_greeting(ctx: ActivityContext[MessageActivity]) -> None:
-    await ctx.reply("Hello! How can I assist you today?")
-
-# Listens for ANY message received
-@app.on_message
-async def handle_message(ctx: ActivityContext[MessageActivity]):
-    # Sends a typing indicator
-    await ctx.reply(TypingActivityInput())
-    await ctx.send(f"You said '{ctx.activity.text}'")
-```
-
-</td>
-</tr>
-</table>
+    # Listens for ANY message received
+    @app.on_message
+    async def handle_message(ctx: ActivityContext[MessageActivity]):
+        # Sends a typing indicator
+        await ctx.reply(TypingActivityInput())
+        await ctx.send(f"You said '{ctx.activity.text}'")
+    ```
+  </TabItem>
+</Tabs>
 
 ### Task modules
 Note that on Microsoft Teams, task modules have been renamed to dialogs.
