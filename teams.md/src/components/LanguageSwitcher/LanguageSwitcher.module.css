@@ -1,0 +1,44 @@
+.languageSwitcher {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+    padding: 0.75rem;
+    background-color: var(--ifm-background-surface-color);
+    border-radius: 0.5rem;
+    border: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.languageButton {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--ifm-color-emphasis-300);
+    border-radius: 0.25rem;
+    background-color: var(--ifm-background-color);
+    color: var(--ifm-font-color-base);
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 400;
+    transition: all 0.2s ease;
+}
+
+.languageButton:hover {
+    background-color: var(--ifm-color-emphasis-100);
+    border-color: var(--ifm-color-primary);
+}
+
+.languageButton:focus-visible {
+    outline: 2px solid var(--ifm-color-primary);
+    outline-offset: 2px;
+}
+
+.languageButton.active {
+    background-color: var(--ifm-color-primary);
+    color: #fff;
+    border-color: var(--ifm-color-primary);
+    font-weight: 600;
+}
+
+.languageButton.active:hover {
+    background-color: var(--ifm-color-primary-dark);
+}
+
+
