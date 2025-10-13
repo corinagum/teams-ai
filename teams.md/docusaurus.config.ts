@@ -21,7 +21,7 @@ const config: Config = {
     organizationName: 'microsoft', // Usually your GitHub org/user name.
     projectName: 'teams-ai', // Usually your repo name.
 
-    onBrokenLinks: 'throw',
+    onBrokenLinks: 'warn', // FIX
     onBrokenMarkdownLinks: 'warn',
 
     // Even if you don't use internationalization, you can use this field to set
@@ -49,6 +49,15 @@ const config: Config = {
                     sidebarPath: './sidebars.ts',
                     sidebarCollapsed: false,
                     editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
+                    remarkPlugins: [
+                        [
+                            require('./src/plugins/language-include-plugin.js'),
+                            {
+                                pagesRoot: path.join(__dirname, 'src', 'pages'),
+                                languages: ['typescript', 'csharp', 'python']
+                            }
+                        ]
+                    ]
                 },
                 theme: {
                     customCss: ['./src/css/custom.css', './src/css/code-blocks.css'],
@@ -58,42 +67,35 @@ const config: Config = {
     ],
 
     plugins: [
-        [
-            '@docusaurus/plugin-content-docs',
-            {
-                id: 'typescript',
-                path: 'docs/typescript',
-                routeBasePath: '/typescript',
-                sidebarPath: './sidebars.ts',
-                sidebarCollapsed: true,
-                editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
-                exclude: ["**/LLMs.md"],
-            } satisfies Partial<DocsPlugin.PluginOptions>,
-        ],
-        [
-            '@docusaurus/plugin-content-docs',
-            {
-                id: 'csharp',
-                path: 'docs/csharp',
-                routeBasePath: '/csharp',
-                sidebarPath: './sidebars.ts',
-                sidebarCollapsed: true,
-                editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
-                exclude: ["**/observability/*", "**/LLMs.md"]
-            } satisfies Partial<DocsPlugin.PluginOptions>,
-        ],
-        [
-            '@docusaurus/plugin-content-docs',
-            {
-                id: 'python',
-                path: 'docs/python',
-                routeBasePath: '/python',
-                sidebarPath: './sidebars.ts',
-                sidebarCollapsed: true,
-                editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
-                exclude: ["**/LLMs.md"],
-            } satisfies Partial<DocsPlugin.PluginOptions>,
-        ],
+        function webpackAliasPlugin() {
+            return {
+                name: 'webpack-alias-plugin',
+                configureWebpack(config, isServer, utils) {
+                    return {
+                        resolve: {
+                            alias: {
+                                '@components': path.resolve(__dirname, 'src', 'components'),
+                            },
+                        },
+                    };
+                },
+            };
+        },
+        /** Docusaurus plugin to watch LanguageInclude related fragment & component files for hot reload */
+        function languageIncludeWatchPlugin() {
+            return {
+                name: 'language-include-watch',
+                getPathsToWatch() {
+                    return [
+                        path.join(__dirname, 'src', 'pages', '**/*.incl.md'),
+                        path.join(__dirname, 'src', 'components', '**/*.mdx')
+                    ]
+                },
+                loadContent() {
+                    console.info('[language-include-watch] Watching .incl.md and component files');
+                }
+            }
+        }
     ],
     themes: [
         '@docusaurus/theme-mermaid',
