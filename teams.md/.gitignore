@@ -9,9 +9,9 @@
 .cache-loader
 
 # Auto-generated language docs (from templates in src/components/)
-docs/main/typescript/*.mdx
-docs/main/csharp/*.mdx
-docs/main/python/*.mdx
+docs/main/typescript/**/*.mdx
+docs/main/csharp/**/*.mdx
+docs/main/python/**/*.mdx
 # But keep any README.md files
 !docs/main/**/README.md
 

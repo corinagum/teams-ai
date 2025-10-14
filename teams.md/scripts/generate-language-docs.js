@@ -7,16 +7,75 @@ const TEMPLATES_DIR = path.join(__dirname, '..', 'src', 'components');
 const DOCS_BASE = path.join(__dirname, '..', 'docs', 'main');
 
 /**
+ * Clean up stale generated files before regeneration
+ * Removes all .mdx files from docs/main/{lang}/ directories
+ */
+function cleanGeneratedFiles() {
+    console.log('\nCleaning up stale generated files...\n');
+    
+    let deletedCount = 0;
+    
+    for (const lang of LANGUAGES) {
+        const langDir = path.join(DOCS_BASE, lang);
+        
+        if (!fs.existsSync(langDir)) {
+            continue;
+        }
+        
+        // Recursively find and delete all .mdx files
+        function deleteInDirectory(dir) {
+            const entries = fs.readdirSync(dir, { withFileTypes: true });
+            
+            for (const entry of entries) {
+                const fullPath = path.join(dir, entry.name);
+                
+                if (entry.isDirectory()) {
+                    deleteInDirectory(fullPath);
+                    // Remove empty directories
+                    try {
+                        fs.rmdirSync(fullPath);
+                    } catch (e) {
+                        // Directory not empty, that's fine
+                    }
+                } else if (entry.isFile() && entry.name.endsWith('.mdx')) {
+                    fs.unlinkSync(fullPath);
+                    deletedCount++;
+                    const relativePath = path.relative(DOCS_BASE, fullPath);
+                    console.log(` Deleted: ${relativePath}`);
+                }
+            }
+        }
+        
+        deleteInDirectory(langDir);
+    }
+    
+    if (deletedCount === 0) {
+        console.log('No files to clean');
+    } else {
+        console.log(`\nCleaned up ${deletedCount} file(s)\n`);
+    }
+}
+
+/**
  * Generate language-specific doc files from templates
- * Templates in src/components/*.mdx are copied to docs/main/{lang}/*.mdx
+ * Templates in src/components/ (with nested dirs) are copied to docs/main/{lang}/
+ * Preserves directory structure
  */
 function generateDocsForTemplate(templatePath) {
+    // Calculate relative path from TEMPLATES_DIR to preserve nested structure
+    const relativePath = path.relative(TEMPLATES_DIR, templatePath);
     const templateName = path.basename(templatePath);
 
-    console.log(`Generating docs for template: ${templateName}`);
+    console.log(`Generating docs for template: ${relativePath}`);
 
     // Read template content
     const templateContent = fs.readFileSync(templatePath, 'utf8');
+    
+    // Validate template contains LanguageInclude tags
+    if (!templateContent.includes('<LanguageInclude')) {
+        console.warn(`Warning: Template "${relativePath}" does not contain <LanguageInclude /> tags.`);
+        console.warn(`This file will be duplicated but won't use language-specific fragments.`);
+    }
 
     // Extract frontmatter if exists
     const frontmatterMatch = templateContent.match(/^---\n([\s\S]*?)\n---\n/);
@@ -30,7 +89,7 @@ function generateDocsForTemplate(templatePath) {
 
     // Generate for each language
     for (const lang of LANGUAGES) {
-        const outputDir = path.join(DOCS_BASE, lang);
+        const outputDir = path.join(DOCS_BASE, lang, path.dirname(relativePath));
         const outputPath = path.join(outputDir, templateName);
 
         // Ensure directory exists
@@ -41,29 +100,29 @@ function generateDocsForTemplate(templatePath) {
         // Build output content
         let output = '';
 
-        // Add auto-generation warning
-        output += `<!--\n`;
-        output += `  AUTO-GENERATED FILE - DO NOT EDIT\n`;
-        output += `  This file is generated from: src/components/${templateName}\n`;
-        output += `  To make changes, edit the template file, then run: npm run generate:docs\n`;
-        output += `-->\n\n`;
-
-        // Add frontmatter if it existed
+        // Add frontmatter first if it exists (must be at the very top)
         if (frontmatter) {
             output += `---\n${frontmatter}\n---\n\n`;
         }
+
+        // Add auto-generation warning after frontmatter
+        output += `<!--\n`;
+        output += `  AUTO-GENERATED FILE - DO NOT EDIT\n`;
+        output += `  This file is generated from: src/components/${relativePath}\n`;
+        output += `  To make changes, edit the template file, then run: npm run generate:docs\n`;
+        output += `-->\n\n`;
 
         // Add content
         output += content;
 
         // Write file
         fs.writeFileSync(outputPath, output, 'utf8');
-        console.log(`  ✓ Generated: ${lang}/${templateName}`);
+        console.log(`  ✓ Generated: ${lang}/${relativePath}`);
     }
 }
 
 /**
- * Find all template files in src/components
+ * Find all template files in src/components recursively
  */
 function findTemplateFiles() {
     if (!fs.existsSync(TEMPLATES_DIR)) {
@@ -71,10 +130,24 @@ function findTemplateFiles() {
         return [];
     }
 
-    const files = fs.readdirSync(TEMPLATES_DIR);
-    return files
-        .filter(file => file.endsWith('.mdx'))
-        .map(file => path.join(TEMPLATES_DIR, file));
+    const templates = [];
+    
+    function searchDirectory(dir) {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        
+        for (const entry of entries) {
+            const fullPath = path.join(dir, entry.name);
+            
+            if (entry.isDirectory()) {
+                searchDirectory(fullPath);
+            } else if (entry.isFile() && entry.name.endsWith('.mdx')) {
+                templates.push(fullPath);
+            }
+        }
+    }
+    
+    searchDirectory(TEMPLATES_DIR);
+    return templates;
 }
 
 /**
@@ -82,6 +155,9 @@ function findTemplateFiles() {
  */
 function generateAll() {
     console.log('\nGenerating language-specific documentation...\n');
+    
+    // Clean up stale files first
+    cleanGeneratedFiles();
 
     const templates = findTemplateFiles();
 
@@ -101,25 +177,27 @@ function generateAll() {
 function watch() {
     console.log('\nWatching for template changes...\n');
 
-    const watcher = chokidar.watch(path.join(TEMPLATES_DIR, '*.mdx'), {
+    const watcher = chokidar.watch(path.join(TEMPLATES_DIR, '**/*.mdx'), {
         persistent: true,
         ignoreInitial: true
     });
 
     watcher.on('add', (filePath) => {
-        console.log(`\nNew template detected: ${path.basename(filePath)}`);
+        const relativePath = path.relative(TEMPLATES_DIR, filePath);
+        console.log(`\nNew template detected: ${relativePath}`);
         generateDocsForTemplate(filePath);
     });
 
     watcher.on('change', (filePath) => {
-        console.log(`\nTemplate changed: ${path.basename(filePath)}`);
+        const relativePath = path.relative(TEMPLATES_DIR, filePath);
+        console.log(`\nTemplate changed: ${relativePath}`);
         generateDocsForTemplate(filePath);
     });
 
     watcher.on('unlink', (filePath) => {
-        const fileName = path.basename(filePath);
-        console.log(`\n Template removed: ${fileName}`);
-        console.log('Note: Generated files not auto-deleted. Remove manually if needed.');
+        const relativePath = path.relative(TEMPLATES_DIR, filePath);
+        console.log(`\nTemplate removed: ${relativePath}`);
+        console.log('Generated files remain. Run `npm run generate:docs` to clean up.');
     });
 
     console.log('Press Ctrl+C to stop watching\n');
