@@ -1,8 +1,8 @@
-import type * as DocsPlugin from '@docusaurus/plugin-content-docs';
 import type * as Preset from '@docusaurus/preset-classic';
 import type { Config } from '@docusaurus/types';
 import path from 'node:path';
 import { themes as prismThemes } from 'prism-react-renderer';
+import { LANGUAGES } from './src/constants/languages';
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 const baseUrl = '/teams-ai/';
@@ -54,7 +54,7 @@ const config: Config = {
                             require('./src/plugins/language-include-plugin.js'),
                             {
                                 pagesRoot: path.join(__dirname, 'src', 'pages'),
-                                languages: ['typescript', 'csharp', 'python']
+                                languages: LANGUAGES
                             }
                         ]
                     ]

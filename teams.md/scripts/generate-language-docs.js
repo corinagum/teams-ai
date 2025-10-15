@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const chokidar = require('chokidar');
+const { LANGUAGES } = require('../src/constants/languages');
 
-const LANGUAGES = ['typescript', 'csharp', 'python'];
 const TEMPLATES_DIR = path.join(__dirname, '..', 'src', 'components');
 const DOCS_BASE = path.join(__dirname, '..', 'docs', 'main');
 

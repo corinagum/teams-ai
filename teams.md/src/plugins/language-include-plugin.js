@@ -4,6 +4,7 @@ const remarkParse = require('remark-parse').default;
 const remarkMdx = require('remark-mdx').default;
 const { visit } = require('unist-util-visit');
 const { unified } = require('unified');
+const { LANGUAGES, LANGUAGE_NAMES } = require('../constants/languages');
 
 // For sections in an *.mdx file that is applicable to one or two languages, but not all three.
 // This is an intentional way of differentiating missing sections in documentation that haven't been written yet.
@@ -12,13 +13,6 @@ const NOT_APPLICABLE_REGEX = /^(not applicable|n\/a)\s*$/i;
 // Notation in *.incl.md files for sections to be added into the *.mdx
 const SECTION_REGEX = (sectionName) =>
     new RegExp(`<!--\\s*${sectionName}\\s*-->\\s*([\\s\\S]*?)(?=<!--\\s*[\\w-]+\\s*-->|$)`, 'i');
-
-
-const LANGUAGE_NAMES = {
-    typescript: 'TypeScript',
-    csharp: 'C#',
-    python: 'Python'
-};
 
 /**
  * Convert admonition syntax (:::info) to JSX elements
@@ -30,7 +24,7 @@ function convertAdmonitions(tree) {
 
     while (i < tree.children.length) {
         const node = tree.children[i];
-        
+
         // Check if this is a paragraph starting with :::
         if (node.type === 'paragraph' && node.children && node.children[0]) {
             const firstChild = node.children[0];
@@ -40,7 +34,7 @@ function convertAdmonitions(tree) {
                 if (match) {
                     const admonitionType = match[1];
                     const remainingText = firstChild.value.slice(match[0].length);
-                    
+
                     // Collect all nodes until we find :::
                     const admonitionChildren = [];
                     if (remainingText) {
@@ -49,12 +43,12 @@ function convertAdmonitions(tree) {
                             children: [{ type: 'text', value: remainingText }]
                         });
                     }
-                    
+
                     i++;
                     let foundEnd = false;
                     while (i < tree.children.length) {
                         const currentNode = tree.children[i];
-                        
+
                         // Check if this node contains ::: (check both first and last child)
                         if (currentNode.type === 'paragraph' && currentNode.children) {
                             // Check first child (for closing ::: at start of line)
@@ -72,7 +66,7 @@ function convertAdmonitions(tree) {
                                 i++;
                                 break;
                             }
-                            
+
                             // Check last child (for closing ::: at end of line)
                             const lastChild = currentNode.children[currentNode.children.length - 1];
                             if (lastChild && lastChild.type === 'text' && lastChild.value.includes(':::')) {
@@ -89,11 +83,11 @@ function convertAdmonitions(tree) {
                                 break;
                             }
                         }
-                        
+
                         admonitionChildren.push(currentNode);
                         i++;
                     }
-                    
+
                     // Create the admonition JSX element
                     newChildren.push({
                         type: 'mdxJsxFlowElement',
@@ -107,11 +101,11 @@ function convertAdmonitions(tree) {
                 }
             }
         }
-        
+
         newChildren.push(node);
         i++;
     }
-    
+
     tree.children = newChildren;
     return tree;
 }
@@ -143,7 +137,7 @@ function extractSection(markdown, sectionName) {
 /**
  * Remark plugin that replaces <LanguageInclude sectionName="" /> with markdown fragments
  * Fragments exist in *.incl.md files
- * 
+ *
  * @param {Object} options - Plugin options
  * @param {string} options.pagesRoot - Root directory for fragment files (e.g., 'src/pages')
  * @param {string[]} [options.languages=['typescript', 'csharp', 'python']] - Supported languages
@@ -152,7 +146,7 @@ function extractSection(markdown, sectionName) {
 module.exports = function languageInclude(options = {}) {
     const {
         pagesRoot,
-        languages = ['typescript', 'csharp', 'python']
+        languages = LANGUAGES
     } = options;
 
     if (!pagesRoot) {
@@ -163,22 +157,22 @@ module.exports = function languageInclude(options = {}) {
     const parser = unified()
         .use(remarkParse)
         .use(remarkMdx);
-    
+
     // Cache for fragment file contents to avoid re-reading files
     const fileCache = new Map();
-    
+
     // Detect if running in production
     const isProduction = process.env.NODE_ENV === 'production';
 
     return function transformer(tree, vfile) {
         let hasLanguageInclude = false;
-        
+
         // Shared function to process LanguageInclude nodes (both block and inline)
         const processLanguageInclude = (node, index, parent, isInline = false) => {
             if (node.name !== 'LanguageInclude') {
                 return;
             }
-            
+
             hasLanguageInclude = true;
 
             const sectionAttr = node.attributes?.find(a => a.type === 'mdxJsxAttribute' && a.name === 'section');
@@ -237,7 +231,7 @@ module.exports = function languageInclude(options = {}) {
                     fileContent = fs.readFileSync(inclPath, 'utf8');
                     fileCache.set(inclPath, fileContent);
                 }
-                
+
                 sectionContent = extractSection(fileContent, section);
 
                 if (sectionContent === null) {
@@ -281,7 +275,7 @@ module.exports = function languageInclude(options = {}) {
                 } else {
                     // For block elements, parse the markdown
                     const content = parser.parse(sectionContent);
-                    
+
                     // Convert any admonitions (:::info) to JSX elements
                     convertAdmonitions(content);
 
@@ -299,33 +293,33 @@ module.exports = function languageInclude(options = {}) {
                     });
                 }
             }
-            
+
             // Replace the LanguageInclude node with the Language components
             if (parent && typeof index === 'number') {
                 parent.children.splice(index, 1, ...languageChildren);
             }
         };
-        
+
         // Find all block-level <LanguageInclude /> nodes
         visit(tree, 'mdxJsxFlowElement', (node, index, parent) => processLanguageInclude(node, index, parent, false));
-        
+
         // Find all inline <LanguageInclude /> nodes
         visit(tree, 'mdxJsxTextElement', (node, index, parent) => processLanguageInclude(node, index, parent, true));
-        
+
         // Add Language component import if we found any LanguageInclude nodes
         if (hasLanguageInclude) {
             const hasLanguageImport = tree.children.some(
-                node => node.type === 'mdxjsEsm' && 
+                node => node.type === 'mdxjsEsm' &&
                         node.value?.includes("from '@site/src/components/Language'")
             );
-            
+
             if (!hasLanguageImport) {
                 // Find the position after frontmatter (frontmatter is always first if it exists)
                 let insertIndex = 0;
                 if (tree.children[0]?.type === 'yaml') {
                     insertIndex = 1; // Insert after frontmatter
                 }
-                
+
                 // Add import after frontmatter
                 const importNode = {
                     type: 'mdxjsEsm',
@@ -349,7 +343,7 @@ module.exports = function languageInclude(options = {}) {
                         }
                     }
                 };
-                
+
                 tree.children.splice(insertIndex, 0, importNode);
             }
         }

@@ -1,8 +1,9 @@
 import { PropsWithChildren } from 'react';
 import { useLocation } from '@docusaurus/router';
+import { type Language } from '../constants/languages';
 
 export type LanguageProps = {
-    readonly language: 'typescript' | 'csharp' | 'python'
+    readonly language: Language
 };
 
 // Component for inserting language-specific content onto a page.
