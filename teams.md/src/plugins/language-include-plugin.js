@@ -55,8 +55,25 @@ function convertAdmonitions(tree) {
                     while (i < tree.children.length) {
                         const currentNode = tree.children[i];
                         
-                        // Check if this node contains :::
+                        // Check if this node contains ::: (check both first and last child)
                         if (currentNode.type === 'paragraph' && currentNode.children) {
+                            // Check first child (for closing ::: at start of line)
+                            const firstChild = currentNode.children[0];
+                            if (firstChild && firstChild.type === 'text' && firstChild.value.trim().startsWith(':::')) {
+                                foundEnd = true;
+                                // If there's content after :::, extract it
+                                const afterEnd = firstChild.value.split(':::')[1];
+                                if (afterEnd && afterEnd.trim()) {
+                                    admonitionChildren.push({
+                                        type: 'paragraph',
+                                        children: [{ type: 'text', value: afterEnd.trim() }]
+                                    });
+                                }
+                                i++;
+                                break;
+                            }
+                            
+                            // Check last child (for closing ::: at end of line)
                             const lastChild = currentNode.children[currentNode.children.length - 1];
                             if (lastChild && lastChild.type === 'text' && lastChild.value.includes(':::')) {
                                 foundEnd = true;
