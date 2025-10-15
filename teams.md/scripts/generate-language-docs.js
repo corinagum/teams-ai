@@ -35,13 +35,11 @@ function cleanGeneratedFiles() {
                     try {
                         fs.rmdirSync(fullPath);
                     } catch (e) {
-                        // Directory not empty, that's fine
+                        // Directory not empty
                     }
                 } else if (entry.isFile() && entry.name.endsWith('.mdx')) {
                     fs.unlinkSync(fullPath);
                     deletedCount++;
-                    const relativePath = path.relative(DOCS_BASE, fullPath);
-                    console.log(` Deleted: ${relativePath}`);
                 }
             }
         }
@@ -53,6 +51,25 @@ function cleanGeneratedFiles() {
         console.log('No files to clean');
     } else {
         console.log(`\nCleaned up ${deletedCount} file(s)\n`);
+    }
+}
+
+/**
+ * Clean up generated files for a specific template
+ * Removes the generated .mdx files for all languages
+ */
+function cleanGeneratedFilesForTemplate(templatePath) {
+    const relativePath = path.relative(TEMPLATES_DIR, templatePath);
+    const templateName = path.basename(templatePath);
+
+    for (const lang of LANGUAGES) {
+        const outputDir = path.join(DOCS_BASE, lang, path.dirname(relativePath));
+        const outputPath = path.join(outputDir, templateName);
+
+        if (fs.existsSync(outputPath)) {
+            fs.unlinkSync(outputPath);
+            console.log(`  Removed: docs/main/${lang}/${relativePath}`);
+        }
     }
 }
 
@@ -71,6 +88,7 @@ function generateDocsForTemplate(templatePath) {
     // Read template content
     const templateContent = fs.readFileSync(templatePath, 'utf8');
     
+    // TODO: replace in favor of general content too
     // Validate template contains LanguageInclude tags
     if (!templateContent.includes('<LanguageInclude')) {
         console.warn(`Warning: Template "${relativePath}" does not contain <LanguageInclude /> tags.`);
@@ -117,7 +135,6 @@ function generateDocsForTemplate(templatePath) {
 
         // Write file
         fs.writeFileSync(outputPath, output, 'utf8');
-        console.log(`  ✓ Generated: ${lang}/${relativePath}`);
     }
 }
 
@@ -175,32 +192,59 @@ function generateAll() {
  * Watch mode for development
  */
 function watch() {
-    console.log('\nWatching for template changes...\n');
+    console.log('\nWatching for template and fragment changes...\n');
 
-    const watcher = chokidar.watch(path.join(TEMPLATES_DIR, '**/*.mdx'), {
+    const PAGES_DIR = path.join(__dirname, '..', 'src', 'pages');
+
+    // Watch templates
+    const templateWatcher = chokidar.watch(path.join(TEMPLATES_DIR, '**/*.mdx'), {
         persistent: true,
         ignoreInitial: true
     });
 
-    watcher.on('add', (filePath) => {
-        const relativePath = path.relative(TEMPLATES_DIR, filePath);
-        console.log(`\nNew template detected: ${relativePath}`);
+    templateWatcher.on('add', (filePath) => {
         generateDocsForTemplate(filePath);
     });
 
-    watcher.on('change', (filePath) => {
-        const relativePath = path.relative(TEMPLATES_DIR, filePath);
-        console.log(`\nTemplate changed: ${relativePath}`);
+    templateWatcher.on('change', (filePath) => {
         generateDocsForTemplate(filePath);
     });
 
-    watcher.on('unlink', (filePath) => {
-        const relativePath = path.relative(TEMPLATES_DIR, filePath);
-        console.log(`\nTemplate removed: ${relativePath}`);
-        console.log('Generated files remain. Run `npm run generate:docs` to clean up.');
+    templateWatcher.on('unlink', (filePath) => {
+        cleanGeneratedFilesForTemplate(filePath);
     });
 
-    console.log('Press Ctrl+C to stop watching\n');
+    // Watch Language Include/fragment files (*.incl.md)
+    const inclWatcher = chokidar.watch(path.join(PAGES_DIR, '**/*.incl.md'), {
+        persistent: true,
+        ignoreInitial: true
+    });
+
+    const handleInclChange = (filePath) => {
+        // Parse fragment path to find matching template:
+        // Fragment: src/pages/{relativePath}/{fileName}/{lang}.incl.md
+        // Template: src/components/{relativePath}/{fileName}.mdx
+        const relativePath = path.relative(PAGES_DIR, filePath);
+        const parts = relativePath.split(path.sep);
+        
+        // Remove the language file (e.g., typescript.incl.md)
+        parts.pop();
+        
+        // Reconstruct path to template
+        const templatePath = path.join(TEMPLATES_DIR, ...parts) + '.mdx';
+        
+        if (fs.existsSync(templatePath)) {
+            console.log(`\nFragment changed: ${relativePath}`);
+            console.log(`Regenerating template: ${path.relative(TEMPLATES_DIR, templatePath)}`);
+            generateDocsForTemplate(templatePath);
+        } else {
+            console.warn(`\nFragment changed but template not found: ${templatePath}`);
+            console.warn('This might be an orphaned fragment file.');
+        }
+    };
+
+    inclWatcher.on('change', handleInclChange);
+    inclWatcher.on('add', handleInclChange);
 }
 
 // Main execution
