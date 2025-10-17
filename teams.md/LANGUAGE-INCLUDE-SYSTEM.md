@@ -5,24 +5,24 @@ This documentation system allows you to maintain a single source of truth for co
 ## Architecture Overview
 
 ```
-src/components/         ← Templates of general content with <LanguageInclude /> tags
+src/pages/templates/    ← Templates of general content with <LanguageInclude /> tags
      ↓ (generate-language-docs.js)
 docs/main/{lang}/      ← Auto-generated files with language-specific insertions
-     ↓ (Docusaurus build + language-include-plugin.js)
-src/pages/             ← Language include / Fragment files ({lang}.incl.md) with language-specific 'fragments' content
+     ↓ (Docusaurus build + language-include-plugin.ts)
+src/components/include/ ← Language include / Fragment files ({lang}.incl.md) with language-specific 'fragments' content
      ↓ (Rendered by Language.tsx component at runtime)
 Final rendered page    ← Shows only content for current language
 ```
 
 ## Components
 
-### 1. Template Files 
+### 1. Template Files
 
-`src/components/*.mdx`
+`src/pages/templates/*.mdx`
 
 These are your source of truth. Write common content once with placeholders for language-specific sections.
 
-**Example:** `src/components/getting-started.mdx`
+**Example:** `src/pages/templates/getting-started.mdx`
 
 ```mdx
 ---
@@ -53,6 +53,7 @@ More common content here.
 **Inline vs Block Usage:**
 
 - **Block-level** (on its own line): Content is parsed as Markdown/MDX with full formatting support
+
   ```mdx
   <LanguageInclude section="code-example" />
   ```
@@ -69,32 +70,34 @@ Other notes:
 - `<LanguageInclude>` tags can be used both **inline** (within text) or as **block elements** (on their own line)
 
 ### 2. Fragment/Include Files
-`src/pages/**/{lang}.incl.md`
+
+`src/components/include/**/{lang}.incl.md`
 
 These contain language-specific content organized by sections using HTML comments. Fragment files are organized in a directory structure that mirrors the template location, with each page having its own folder containing one file per language.
 
-**Example:** `src/pages/getting-started/quickstart/typescript.incl.md`
+**Example:** `src/components/include/getting-started/quickstart/typescript.incl.md`
 
-```markdown
+````markdown
 <!-- install -->
- ```bash
-  npm install @microsoft/teams-ai
-    ```
+
+````bash
+ npm install @microsoft/teams-ai
+   ```
 
 <!-- usage -->
-  Import the library in your TypeScript project:
+ Import the library in your TypeScript project:
 
-  ```typescript
-  import { Application } from '@microsoft/teams-ai';
-    ```
+ ```typescript
+ import { Application } from '@microsoft/teams-ai';
+   ```
 
 <!-- package-name -->
 @microsoft/teams-ai
 
 <!-- advanced -->
 N/A
-
-```
+````
+````
 
 #### Section Markers:
 
@@ -104,35 +107,40 @@ N/A
 - For inline sections, keep content simple (plain text, no complex formatting)
 - For block sections, full Markdown/MDX is supported including code blocks, lists, admonitions (`:::info`), etc.
 
-### 3. Generation Script 
+### 3. Generation Script
+
 `scripts/generate-language-docs.js`
 
 Copies template files to language-specific directories with auto-generation headers.
 
 #### Commands
+
 ```bash
 npm run generate:docs        # Generate all docs once
 npm run generate:docs:watch  # Watch for changes (runs with npm start)
 ```
 
 #### What it does:
+
 - **Cleans up stale files**: Deletes all existing `.mdx` files in `docs/main/{lang}/` to prevent orphaned files
-- Reads all `*.mdx` templates from `src/components/` (including nested directories)
+- Reads all `*.mdx` templates from `src/pages/templates/` (including nested directories)
 - Validates each template contains `<LanguageInclude />` tags (warns if missing)
 - Copies to `docs/main/typescript/`, `docs/main/csharp/`, `docs/main/python/`
 - Adds warning header about auto-generation
 - Preserves frontmatter and directory structure
 
-### 4. Language Include Plugin 
+### 4. Language Include Plugin
+
 `src/plugins/language-include-plugin.js`
 
 A Remark plugin that processes generated MDX files during Docusaurus build.
 
 #### What it does
+
 - Finds `<LanguageInclude section="..." />` tags
-    - For **block-level tags**: Parses content as Markdown/MDX (supports code blocks, lists, admonitions, etc.)
-    - For **inline tags**: Inserts content as plain text (no Markdown parsing)
-- Reads corresponding `.incl.md` files from `src/pages/` abd extracts the specified section using HTML comment markers
+  - For **block-level tags**: Parses content as Markdown/MDX (supports code blocks, lists, admonitions, etc.)
+  - For **inline tags**: Inserts content as plain text (no Markdown parsing)
+- Reads corresponding `.incl.md` files from `src/components/include/` abd extracts the specified section using HTML comment markers
 - Converts admonition syntax (`:::info`) to Docusaurus-compatible JSX (Docusaurus doesn't do it automatically anymore with these changes)
 - Wraps content in `<Language language="{lang}" />` components
 - Automatically injects `import Language from '@site/src/components/Language';` when needed
@@ -140,43 +148,50 @@ A Remark plugin that processes generated MDX files during Docusaurus build.
 - Shows helpful error messages in **development mode only** (hidden in production)
 
 #### Error handling
+
 - **Missing file**: `[Dev] Documentation file for {Language} not found: {path}` (dev only)
 - **Missing section**: `[Dev] Section "{section}" not found in {Language} documentation` (dev only)
 - **N/A sections**: Silently skipped (no rendering)
 - **Production**: All error messages hidden, only valid content shown
 
 #### Configuration:
+
 (in `docusaurus.config.ts`)
+
 ```typescript
 remarkPlugins: [
   [
-    require('./src/plugins/language-include-plugin.js'),
+    require('./src/plugins/language-include-plugin.ts').default,
     {
-      pagesRoot: path.join(__dirname, 'src', 'pages'),
-      languages: ['typescript', 'csharp', 'python']
-    }
-  ]
-]
+      pagesRoot: path.join(__dirname, 'src', 'components', 'include'),
+      languages: ['typescript', 'csharp', 'python'],
+    },
+  ],
+];
 ```
 
-### 5. Language React Component 
+### 5. Language React Component
+
 `src/components/Language.tsx`
 
 React component that conditionally renders content based on the URL path.
 
 #### How it works:
+
 - Checks if current URL path contains `/{language}/`
 - Only renders children if path matches the language
 - Allows single page to contain all three language versions
 
 **Example:** At `/teams-ai/typescript/getting-started`:
+
 ```jsx
 <Language language="typescript">TypeScript content</Language>  // ✓ Rendered
 <Language language="csharp">C# content</Language>              // ✗ Hidden
 <Language language="python">Python content</Language>          // ✗ Hidden
 ```
 
-### 6. LanguageInclude React Component 
+### 6. LanguageInclude React Component
+
 `src/components/LanguageInclude.tsx`
 
 Placeholder component that gets replaced by the plugin at build time. You don't need to import this directly - it's used in templates via JSX syntax.
@@ -185,64 +200,76 @@ Placeholder component that gets replaced by the plugin at build time. You don't 
 
 ### Creating New Documentation
 
-1. **Create a template** in `src/components/`:
+1. **Create a template** in `src/pages/templates/`:
+
    ```bash
-   touch src/components/my-guide.mdx
+   touch src/pages/templates/my-guide.mdx
    ```
 
 2. **Write content with LanguageInclude tags:**
+
    ```mdx
    ---
    title: My Guide
    ---
-   
+
    # My Guide
-   
+
    Common intro text.
-   
+
    <LanguageInclude section="example" />
    ```
 
 3. **Create fragment directory and files:**
+
    ```bash
-   mkdir -p src/pages/my-guide
+   mkdir -p src/components/include/my-guide
    ```
 
 4. **Add language-specific content for each language:**
-   
-   `src/pages/my-guide/typescript.incl.md`:
+
+   `src/components/include/my-guide/typescript.incl.md`:
+
    ```markdown
    <!-- example -->
+
    TypeScript example code here
    ```
-   
-   `src/pages/my-guide/csharp.incl.md`:
+
+   `src/components/include/my-guide/csharp.incl.md`:
+
    ```markdown
    <!-- example -->
+
    C# example code here
    ```
-   
-   `src/pages/my-guide/python.incl.md`:
+
+   `src/components/include/my-guide/python.incl.md`:
+
    ```markdown
    <!-- example -->
+
    Python example code here
    ```
 
 5. **Generate docs:**
+
    ```bash
    npm run generate:docs
    ```
-   
+
    This creates:
+
    - `docs/main/typescript/my-guide.mdx`
    - `docs/main/csharp/my-guide.mdx`
    - `docs/main/python/my-guide.mdx`
 
 6. **Start development server:**
+
    ```bash
    npm start
    ```
-   
+
    The watcher will automatically regenerate when you edit templates.
 
 ### Excluding Pages from Sidebar
@@ -250,15 +277,17 @@ Placeholder component that gets replaced by the plugin at build time. You don't 
 To create pages that are accessible via direct URL but hidden from the sidebar (e.g., for LLMs.txt or utility pages):
 
 1. **Prefix the template filename with underscore:**
+
    ```bash
-   src/components/_LLMs.mdx
+   src/pages/templates/_LLMs.mdx
    ```
 
 2. **Generate docs:**
+
    ```bash
    npm run generate:docs
    ```
-   
+
    This creates files like `docs/main/typescript/_LLMs.mdx` which Docusaurus excludes from autogenerated sidebars.
 
 3. **Access the page directly:**
@@ -269,6 +298,7 @@ To create pages that are accessible via direct URL but hidden from the sidebar (
 ### Development Workflow
 
 When running `npm start`, two processes run concurrently:
+
 1. **Doc generator in watch mode** - Regenerates files when templates change
 2. **Docusaurus dev server** - Serves the documentation with hot reload
 
@@ -277,23 +307,31 @@ Edit your templates and fragments, and changes will appear automatically.
 ### Handling Missing Content
 
 **Scenario 1: Section not applicable for a language**
+
 ```markdown
 <!-- install -->
+
 N/A
 ```
+
 Result: Section silently skipped (nothing rendered)
 
 **Scenario 2: Section not written yet**
+
 ```markdown
 <!-- install -->
+
 npm install example
+
 <!-- usage -->
+
 (no "advanced" section)
 ```
+
 Result (in dev mode): "[Dev] Section 'advanced' not found in TypeScript documentation"
 
 **Scenario 3: Fragment file doesn't exist**
-Result (in dev mode): "[Dev] Documentation file for TypeScript not found: src/pages/my-guide/typescript.incl.md"
+Result (in dev mode): "[Dev] Documentation file for TypeScript not found: src/components/include/my-guide/typescript.incl.md"
 
 **Production behavior:** Error messages are hidden; only valid content is shown.
 
@@ -304,30 +342,34 @@ Result (in dev mode): "[Dev] Documentation file for TypeScript not found: src/pa
 ```
 teams.md/
 ├── src/
-│   ├── components/              # Templates (source of truth)
-│   │   ├── getting-started/
-│   │   │   ├── quickstart.mdx
-│   │   │   └── code-basics.mdx
-│   │   └── Language.tsx         # Runtime component
-│   ├── pages/                   # Language-specific fragments (organized by page)
-│   │   ├── getting-started/
-│   │   │   ├── quickstart/      # One folder per page
-│   │   │   │   ├── typescript.incl.md
-│   │   │   │   ├── csharp.incl.md
-│   │   │   │   └── python.incl.md
-│   │   │   └── code-basics/
-│   │   │       ├── typescript.incl.md
-│   │   │       ├── csharp.incl.md
-│   │   │       └── python.incl.md
-│   │   └── essentials/
-│   │       └── api/
-│   │           ├── typescript.incl.md
-│   │           ├── csharp.incl.md
-│   │           └── python.incl.md
+│   ├── pages/
+│   │   └── templates/              # Templates (source of truth)
+│   │       ├── getting-started/
+│   │       │   ├── quickstart.mdx
+│   │       │   └── code-basics.mdx
+│   │       └── essentials/
+│   │           └── api.mdx
+│   ├── components/
+│   │   ├── Language.tsx            # Runtime component
+│   │   └── include/                # Language-specific fragments (organized by page)
+│   │       ├── getting-started/
+│   │       │   ├── quickstart/     # One folder per page
+│   │       │   │   ├── typescript.incl.md
+│   │       │   │   ├── csharp.incl.md
+│   │       │   │   └── python.incl.md
+│   │       │   └── code-basics/
+│   │       │       ├── typescript.incl.md
+│   │       │       ├── csharp.incl.md
+│   │       │       └── python.incl.md
+│   │       └── essentials/
+│   │           └── api/
+│   │               ├── typescript.incl.md
+│   │               ├── csharp.incl.md
+│   │               └── python.incl.md
 │   └── plugins/
-│       └── language-include-plugin.js
+│       └── language-include-plugin.ts
 ├── docs/
-│   └── main/                    
+│   └── main/
 │       ├── typescript/     # Auto-generated files (DO NOT EDIT)
 │       │   ├── getting-started/
 │       │   │   ├── quickstart.mdx
@@ -352,11 +394,11 @@ teams.md/
 
 ### Path Mapping Examples
 
-| Generated Doc | Fragment Files |
-|--------------|----------------|
-| `docs/main/typescript/getting-started/quickstart.mdx` | `src/pages/getting-started/quickstart/*.incl.md` |
-| `docs/main/typescript/essentials/api.mdx` | `src/pages/essentials/api/*.incl.md` |
-| `docs/main/python/in-depth-guides/auth/oauth.mdx` | `src/pages/in-depth-guides/auth/oauth/*.incl.md` |
+| Generated Doc                                         | Fragment Files                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------- |
+| `docs/main/typescript/getting-started/quickstart.mdx` | `src/components/include/getting-started/quickstart/*.incl.md` |
+| `docs/main/typescript/essentials/api.mdx`             | `src/components/include/essentials/api/*.incl.md`             |
+| `docs/main/python/in-depth-guides/auth/oauth.mdx`     | `src/components/include/in-depth-guides/auth/oauth/*.incl.md` |
 
 The plugin automatically resolves the correct fragment path based on the generated doc's location and requested language.
 
@@ -372,5 +414,3 @@ The plugin automatically resolves the correct fragment path based on the generat
 8. **Use inline tags for simple text** - Package names, short commands, version numbers work well inline
 9. **Prefix utility pages with underscore** - Use `_filename.mdx` for pages that shouldn't appear in sidebar
 10. **Avoid file extensions in links** - Use `./my-page` instead of `./my-page.mdx` for Docusaurus compatibility
-
-

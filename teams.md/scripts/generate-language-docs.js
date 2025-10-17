@@ -3,7 +3,8 @@ const path = require('path');
 const chokidar = require('chokidar');
 const { LANGUAGES } = require('../src/constants/languages');
 
-const TEMPLATES_DIR = path.join(__dirname, '..', 'src', 'components');
+const TEMPLATES_DIR = path.join(__dirname, '..', 'src', 'pages', 'templates');
+const FRAGMENTS_DIR = path.join(__dirname, '..', 'src', 'components', 'include');
 const DOCS_BASE = path.join(__dirname, '..', 'docs', 'main');
 
 /**
@@ -12,23 +13,23 @@ const DOCS_BASE = path.join(__dirname, '..', 'docs', 'main');
  */
 function cleanGeneratedFiles() {
     console.log('\nCleaning up stale generated files...\n');
-    
+
     let deletedCount = 0;
-    
+
     for (const lang of LANGUAGES) {
         const langDir = path.join(DOCS_BASE, lang);
-        
+
         if (!fs.existsSync(langDir)) {
             continue;
         }
-        
+
         // Recursively find and delete all .mdx files
         function deleteInDirectory(dir) {
             const entries = fs.readdirSync(dir, { withFileTypes: true });
-            
+
             for (const entry of entries) {
                 const fullPath = path.join(dir, entry.name);
-                
+
                 if (entry.isDirectory()) {
                     deleteInDirectory(fullPath);
                     // Remove empty directories
@@ -43,10 +44,10 @@ function cleanGeneratedFiles() {
                 }
             }
         }
-        
+
         deleteInDirectory(langDir);
     }
-    
+
     if (deletedCount === 0) {
         console.log('No files to clean');
     } else {
@@ -87,7 +88,7 @@ function generateDocsForTemplate(templatePath) {
 
     // Read template content
     const templateContent = fs.readFileSync(templatePath, 'utf8');
-    
+
     // TODO: replace in favor of general content too
     // Validate template contains LanguageInclude tags
     if (!templateContent.includes('<LanguageInclude')) {
@@ -126,7 +127,7 @@ function generateDocsForTemplate(templatePath) {
         // Add auto-generation warning after frontmatter
         output += `<!--\n`;
         output += `  AUTO-GENERATED FILE - DO NOT EDIT\n`;
-        output += `  This file is generated from: src/components/${relativePath}\n`;
+        output += `  This file is generated from: src/pages/templates/${relativePath}\n`;
         output += `  To make changes, edit the template file, then run: npm run generate:docs\n`;
         output += `-->\n\n`;
 
@@ -148,13 +149,13 @@ function findTemplateFiles() {
     }
 
     const templates = [];
-    
+
     function searchDirectory(dir) {
         const entries = fs.readdirSync(dir, { withFileTypes: true });
-        
+
         for (const entry of entries) {
             const fullPath = path.join(dir, entry.name);
-            
+
             if (entry.isDirectory()) {
                 searchDirectory(fullPath);
             } else if (entry.isFile() && entry.name.endsWith('.mdx')) {
@@ -162,7 +163,7 @@ function findTemplateFiles() {
             }
         }
     }
-    
+
     searchDirectory(TEMPLATES_DIR);
     return templates;
 }
@@ -172,14 +173,14 @@ function findTemplateFiles() {
  */
 function generateAll() {
     console.log('\nGenerating language-specific documentation...\n');
-    
+
     // Clean up stale files first
     cleanGeneratedFiles();
 
     const templates = findTemplateFiles();
 
     if (templates.length === 0) {
-        console.log('No template files found in src/components/');
+        console.log('No template files found in src/pages/templates/');
         return;
     }
 
@@ -194,7 +195,7 @@ function generateAll() {
 function watch() {
     console.log('\nWatching for template and fragment changes...\n');
 
-    const PAGES_DIR = path.join(__dirname, '..', 'src', 'pages');
+    // Watch templates
 
     // Watch templates
     const templateWatcher = chokidar.watch(path.join(TEMPLATES_DIR, '**/*.mdx'), {
@@ -215,24 +216,24 @@ function watch() {
     });
 
     // Watch Language Include/fragment files (*.incl.md)
-    const inclWatcher = chokidar.watch(path.join(PAGES_DIR, '**/*.incl.md'), {
+    const inclWatcher = chokidar.watch(path.join(FRAGMENTS_DIR, '**/*.incl.md'), {
         persistent: true,
         ignoreInitial: true
     });
 
     const handleInclChange = (filePath) => {
         // Parse fragment path to find matching template:
-        // Fragment: src/pages/{relativePath}/{fileName}/{lang}.incl.md
-        // Template: src/components/{relativePath}/{fileName}.mdx
-        const relativePath = path.relative(PAGES_DIR, filePath);
+        // Fragment: src/components/include/{relativePath}/{fileName}/{lang}.incl.md
+        // Template: src/pages/templates/{relativePath}/{fileName}.mdx
+        const relativePath = path.relative(FRAGMENTS_DIR, filePath);
         const parts = relativePath.split(path.sep);
-        
+
         // Remove the language file (e.g., typescript.incl.md)
         parts.pop();
-        
+
         // Reconstruct path to template
         const templatePath = path.join(TEMPLATES_DIR, ...parts) + '.mdx';
-        
+
         if (fs.existsSync(templatePath)) {
             console.log(`\nFragment changed: ${relativePath}`);
             console.log(`Regenerating template: ${path.relative(TEMPLATES_DIR, templatePath)}`);

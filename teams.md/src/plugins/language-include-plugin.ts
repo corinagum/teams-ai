@@ -1,25 +1,40 @@
-const fs = require('fs');
-const path = require('path');
-const remarkParse = require('remark-parse').default;
-const remarkMdx = require('remark-mdx').default;
-const { visit } = require('unist-util-visit');
-const { unified } = require('unified');
-const { LANGUAGES, LANGUAGE_NAMES } = require('../constants/languages');
+import * as fs from 'fs';
+import * as path from 'path';
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkMdx from 'remark-mdx';
+import { visit } from 'unist-util-visit';
+import type { VFile } from 'vfile';
+import type { Root, RootContent, Paragraph, Text } from 'mdast';
+import type { MdxJsxFlowElement, MdxJsxTextElement, MdxJsxAttribute } from 'mdast-util-mdx-jsx';
+import { LANGUAGES, LANGUAGE_NAMES } from '../constants/languages';
 
 // For sections in an *.mdx file that is applicable to one or two languages, but not all three.
 // This is an intentional way of differentiating missing sections in documentation that haven't been written yet.
 const NOT_APPLICABLE_REGEX = /^(not applicable|n\/a)\s*$/i;
 
 // Notation in *.incl.md files for sections to be added into the *.mdx
-const SECTION_REGEX = (sectionName) =>
+const SECTION_REGEX = (sectionName: string) =>
     new RegExp(`<!--\\s*${sectionName}\\s*-->\\s*([\\s\\S]*?)(?=<!--\\s*[\\w-]+\\s*-->|$)`, 'i');
+
+interface PluginOptions {
+    pagesRoot: string;
+    languages?: string[];
+}
+
+// Interface for MDX ESM import nodes
+interface MdxjsEsm {
+    type: 'mdxjsEsm';
+    value: string;
+    data?: any;
+}
 
 /**
  * Convert admonition syntax (:::info) to JSX elements
  * This runs on the parsed AST to transform paragraph nodes containing ::: into admonition components
  */
-function convertAdmonitions(tree) {
-    const newChildren = [];
+function convertAdmonitions(tree: Root): Root {
+    const newChildren: RootContent[] = [];
     let i = 0;
 
     while (i < tree.children.length) {
@@ -36,16 +51,16 @@ function convertAdmonitions(tree) {
                     const remainingText = firstChild.value.slice(match[0].length);
 
                     // Collect all nodes until we find :::
-                    const admonitionChildren = [];
+                    const admonitionChildren: RootContent[] = [];
                     if (remainingText) {
-                        admonitionChildren.push({
+                        const paragraph: Paragraph = {
                             type: 'paragraph',
-                            children: [{ type: 'text', value: remainingText }]
-                        });
+                            children: [{ type: 'text', value: remainingText } as Text]
+                        };
+                        admonitionChildren.push(paragraph);
                     }
 
                     i++;
-                    let foundEnd = false;
                     while (i < tree.children.length) {
                         const currentNode = tree.children[i];
 
@@ -54,14 +69,14 @@ function convertAdmonitions(tree) {
                             // Check first child (for closing ::: at start of line)
                             const firstChild = currentNode.children[0];
                             if (firstChild && firstChild.type === 'text' && firstChild.value.trim().startsWith(':::')) {
-                                foundEnd = true;
                                 // If there's content after :::, extract it
                                 const afterEnd = firstChild.value.split(':::')[1];
                                 if (afterEnd && afterEnd.trim()) {
-                                    admonitionChildren.push({
+                                    const paragraph: Paragraph = {
                                         type: 'paragraph',
-                                        children: [{ type: 'text', value: afterEnd.trim() }]
-                                    });
+                                        children: [{ type: 'text', value: afterEnd.trim() } as Text]
+                                    };
+                                    admonitionChildren.push(paragraph);
                                 }
                                 i++;
                                 break;
@@ -70,14 +85,14 @@ function convertAdmonitions(tree) {
                             // Check last child (for closing ::: at end of line)
                             const lastChild = currentNode.children[currentNode.children.length - 1];
                             if (lastChild && lastChild.type === 'text' && lastChild.value.includes(':::')) {
-                                foundEnd = true;
                                 // Add content before ::: if any
                                 const beforeEnd = lastChild.value.split(':::')[0].trim();
                                 if (beforeEnd) {
-                                    admonitionChildren.push({
+                                    const paragraph: Paragraph = {
                                         type: 'paragraph',
-                                        children: [{ type: 'text', value: beforeEnd }]
-                                    });
+                                        children: [{ type: 'text', value: beforeEnd } as Text]
+                                    };
+                                    admonitionChildren.push(paragraph);
                                 }
                                 i++;
                                 break;
@@ -89,14 +104,15 @@ function convertAdmonitions(tree) {
                     }
 
                     // Create the admonition JSX element
-                    newChildren.push({
+                    const admonitionElement: MdxJsxFlowElement = {
                         type: 'mdxJsxFlowElement',
                         name: 'admonition',
                         attributes: [
-                            { type: 'mdxJsxAttribute', name: 'type', value: admonitionType }
+                            { type: 'mdxJsxAttribute', name: 'type', value: admonitionType } as MdxJsxAttribute
                         ],
-                        children: admonitionChildren
-                    });
+                        children: admonitionChildren as any // Type assertion needed for MDX children
+                    };
+                    newChildren.push(admonitionElement);
                     continue;
                 }
             }
@@ -110,9 +126,8 @@ function convertAdmonitions(tree) {
     return tree;
 }
 
-/** Extract section of content from markdown with <!-- section --> markers */
-function extractSection(markdown, sectionName) {
-
+/** Extract section of content from markdown with <!-- ${sectionName} --> markers */
+function extractSection(markdown: string, sectionName: string): string | null {
     if (!markdown) {
         return '';
     }
@@ -137,13 +152,8 @@ function extractSection(markdown, sectionName) {
 /**
  * Remark plugin that replaces <LanguageInclude sectionName="" /> with markdown fragments
  * Fragments exist in *.incl.md files
- *
- * @param {Object} options - Plugin options
- * @param {string} options.pagesRoot - Root directory for fragment files (e.g., 'src/pages')
- * @param {string[]} [options.languages=['typescript', 'csharp', 'python']] - Supported languages
- * @returns {Function} Remark transformer function
  */
-module.exports = function languageInclude(options = {}) {
+export default function languageInclude(options: PluginOptions = { pagesRoot: '' }) {
     const {
         pagesRoot,
         languages = LANGUAGES
@@ -159,37 +169,44 @@ module.exports = function languageInclude(options = {}) {
         .use(remarkMdx);
 
     // Cache for fragment file contents to avoid re-reading files
-    const fileCache = new Map();
+    const fileCache = new Map<string, string>();
 
     // Detect if running in production
     const isProduction = process.env.NODE_ENV === 'production';
 
-    return function transformer(tree, vfile) {
+    return function transformer(tree: Root, vfile: VFile) {
         let hasLanguageInclude = false;
 
         // Shared function to process LanguageInclude nodes (both block and inline)
-        const processLanguageInclude = (node, index, parent, isInline = false) => {
+        const processLanguageInclude = (
+            node: MdxJsxFlowElement | MdxJsxTextElement,
+            index: number | null,
+            parent: { children: RootContent[] } | null,
+            isInline = false
+        ) => {
             if (node.name !== 'LanguageInclude') {
                 return;
             }
 
             hasLanguageInclude = true;
 
-            const sectionAttr = node.attributes?.find(a => a.type === 'mdxJsxAttribute' && a.name === 'section');
+            const sectionAttr = node.attributes?.find(
+                (a): a is MdxJsxAttribute => a.type === 'mdxJsxAttribute' && a.name === 'section'
+            );
 
             if (!sectionAttr) {
                 console.warn(`LanguageInclude: missing section attribute in ${vfile.path}`);
                 return;
             }
 
-            const section = sectionAttr.value;
+            const section = sectionAttr.value as string;
 
             // Get page name from file being processed
-            const fileName = path.basename(vfile.path, path.extname(vfile.path));
+            const fileName = path.basename(vfile.path!, path.extname(vfile.path!));
 
-            const languageChildren = [];
+            const languageChildren: (MdxJsxFlowElement | MdxJsxTextElement)[] = [];
 
-            const currentFilePath = vfile.path;
+            const currentFilePath = vfile.path!;
             const detectedLanguage = languages.find((lang) => currentFilePath.includes(`/docs/main/${lang}`));
 
             if (!detectedLanguage) {
@@ -198,35 +215,36 @@ module.exports = function languageInclude(options = {}) {
             }
 
             const docsMainLangDir = path.join(__dirname, '..', '..', 'docs', 'main', detectedLanguage);
-            const relativePath = path.relative(docsMainLangDir, path.dirname(vfile.path));
+            const relativePath = path.relative(docsMainLangDir, path.dirname(vfile.path!));
 
             // Process each language
             for (const lang of languages) {
-                // New structure: pages/{relativePath}/{fileName}/{lang}.incl.md
+                // New structure: include/{relativePath}/{fileName}/{lang}.incl.md
                 const inclPath = path.join(pagesRoot, relativePath, fileName, `${lang}.incl.md`);
 
-                let sectionContent = null;
+                let sectionContent: string | null = null;
 
                 if (!fs.existsSync(inclPath)) {
                     // File doesn't exist - only show error in development
                     if (!isProduction) {
-                        languageChildren.push({
+                        const errorElement: MdxJsxFlowElement | MdxJsxTextElement = {
                             type: isInline ? 'mdxJsxTextElement' : 'mdxJsxFlowElement',
                             name: 'Language',
-                            attributes: [{ type: 'mdxJsxAttribute', name: 'language', value: lang }],
+                            attributes: [{ type: 'mdxJsxAttribute', name: 'language', value: lang } as MdxJsxAttribute],
                             children: [{
                                 type: 'text',
-                                value: `[Dev] Documentation file for ${LANGUAGE_NAMES[lang]} not found: ${path.relative(process.cwd(), inclPath)}`
-                            }]
-                        });
+                                value: `[Dev] Documentation file for ${LANGUAGE_NAMES[lang as keyof typeof LANGUAGE_NAMES]} not found: ${path.relative(process.cwd(), inclPath)}`
+                            } as Text] as any
+                        } as MdxJsxFlowElement | MdxJsxTextElement;
+                        languageChildren.push(errorElement);
                     }
                     continue;
                 }
 
                 // Read file from cache or filesystem
-                let fileContent;
+                let fileContent: string;
                 if (fileCache.has(inclPath)) {
-                    fileContent = fileCache.get(inclPath);
+                    fileContent = fileCache.get(inclPath)!;
                 } else {
                     fileContent = fs.readFileSync(inclPath, 'utf8');
                     fileCache.set(inclPath, fileContent);
@@ -237,15 +255,16 @@ module.exports = function languageInclude(options = {}) {
                 if (sectionContent === null) {
                     // Section not found in file - only show error in development
                     if (!isProduction) {
-                        languageChildren.push({
+                        const errorElement: MdxJsxFlowElement | MdxJsxTextElement = {
                             type: isInline ? 'mdxJsxTextElement' : 'mdxJsxFlowElement',
                             name: 'Language',
-                            attributes: [{ type: 'mdxJsxAttribute', name: 'language', value: lang }],
+                            attributes: [{ type: 'mdxJsxAttribute', name: 'language', value: lang } as MdxJsxAttribute],
                             children: [{
                                 type: 'text',
-                                value: `[Dev] Section "${section}" not found in ${LANGUAGE_NAMES[lang]} documentation`
-                            }]
-                        });
+                                value: `[Dev] Section "${section}" not found in ${LANGUAGE_NAMES[lang as keyof typeof LANGUAGE_NAMES]} documentation`
+                            } as Text] as any
+                        } as MdxJsxFlowElement | MdxJsxTextElement;
+                        languageChildren.push(errorElement);
                     }
                     continue;
                 }
@@ -257,7 +276,7 @@ module.exports = function languageInclude(options = {}) {
 
                 // For inline elements, just use the text content directly
                 if (isInline) {
-                    languageChildren.push({
+                    const inlineElement: MdxJsxTextElement = {
                         type: 'mdxJsxTextElement',
                         name: 'Language',
                         attributes: [
@@ -265,21 +284,22 @@ module.exports = function languageInclude(options = {}) {
                                 type: 'mdxJsxAttribute',
                                 name: 'language',
                                 value: lang
-                            }
+                            } as MdxJsxAttribute
                         ],
                         children: [{
                             type: 'text',
                             value: sectionContent
-                        }]
-                    });
+                        } as Text] as any
+                    };
+                    languageChildren.push(inlineElement);
                 } else {
                     // For block elements, parse the markdown
-                    const content = parser.parse(sectionContent);
+                    const content = parser.parse(sectionContent) as Root;
 
                     // Convert any admonitions (:::info) to JSX elements
                     convertAdmonitions(content);
 
-                    languageChildren.push({
+                    const blockElement: MdxJsxFlowElement = {
                         type: 'mdxJsxFlowElement',
                         name: 'Language',
                         attributes: [
@@ -287,10 +307,11 @@ module.exports = function languageInclude(options = {}) {
                                 type: 'mdxJsxAttribute',
                                 name: 'language',
                                 value: lang
-                            }
+                            } as MdxJsxAttribute
                         ],
-                        children: content.children
-                    });
+                        children: content.children as any // Type assertion needed for MDX children
+                    };
+                    languageChildren.push(blockElement);
                 }
             }
 
@@ -301,16 +322,20 @@ module.exports = function languageInclude(options = {}) {
         };
 
         // Find all block-level <LanguageInclude /> nodes
-        visit(tree, 'mdxJsxFlowElement', (node, index, parent) => processLanguageInclude(node, index, parent, false));
+        visit(tree, 'mdxJsxFlowElement', (node: MdxJsxFlowElement, index: number | null, parent: { children: RootContent[] } | null) =>
+            processLanguageInclude(node, index, parent, false)
+        );
 
         // Find all inline <LanguageInclude /> nodes
-        visit(tree, 'mdxJsxTextElement', (node, index, parent) => processLanguageInclude(node, index, parent, true));
+        visit(tree, 'mdxJsxTextElement', (node: MdxJsxTextElement, index: number | null, parent: { children: RootContent[] } | null) =>
+            processLanguageInclude(node, index, parent, true)
+        );
 
         // Add Language component import if we found any LanguageInclude nodes
         if (hasLanguageInclude) {
             const hasLanguageImport = tree.children.some(
-                node => node.type === 'mdxjsEsm' &&
-                        node.value?.includes("from '@site/src/components/Language'")
+                (node: RootContent) => node.type === 'mdxjsEsm' &&
+                        (node as MdxjsEsm).value?.includes("from '@site/src/components/Language'")
             );
 
             if (!hasLanguageImport) {
@@ -321,7 +346,7 @@ module.exports = function languageInclude(options = {}) {
                 }
 
                 // Add import after frontmatter
-                const importNode = {
+                const importNode: MdxjsEsm = {
                     type: 'mdxjsEsm',
                     value: "import Language from '@site/src/components/Language';",
                     data: {
@@ -347,5 +372,5 @@ module.exports = function languageInclude(options = {}) {
                 tree.children.splice(insertIndex, 0, importNode);
             }
         }
-    }
+    };
 }

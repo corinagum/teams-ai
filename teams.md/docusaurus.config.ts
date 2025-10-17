@@ -51,9 +51,9 @@ const config: Config = {
                     editUrl: 'https://github.com/microsoft/teams-ai/tree/main/teams.md/',
                     remarkPlugins: [
                         [
-                            require('./src/plugins/language-include-plugin.js'),
+                            require('./src/plugins/language-include-plugin.ts').default,
                             {
-                                pagesRoot: path.join(__dirname, 'src', 'pages'),
+                                pagesRoot: path.join(__dirname, 'src', 'components', 'include'),
                                 languages: LANGUAGES
                             }
                         ]
@@ -87,8 +87,8 @@ const config: Config = {
                 name: 'language-include-watch',
                 getPathsToWatch() {
                     return [
-                        path.join(__dirname, 'src', 'pages', '**/*.incl.md'),
-                        path.join(__dirname, 'src', 'components', '**/*.mdx')
+                        path.join(__dirname, 'src', 'components', 'include', '**/*.incl.md'),
+                        path.join(__dirname, 'src', 'pages', 'templates', '**/*.mdx')
                     ]
                 },
                 loadContent() {
@@ -128,21 +128,6 @@ const config: Config = {
                 src: 'img/teams.png',
             },
             items: [
-                {
-                    to: 'typescript',
-                    position: 'left',
-                    label: 'Typescript',
-                },
-                {
-                    to: 'csharp',
-                    position: 'left',
-                    label: 'C#',
-                },
-                {
-                    to: 'python',
-                    position: 'left',
-                    label: 'Python',
-                },
                 {
                     type: 'localeDropdown',
                     position: 'right',
