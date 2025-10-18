@@ -4,6 +4,7 @@ import { useHistory } from '@docusaurus/router';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import { useLanguagePreference } from '../hooks/useLanguagePreference';
 import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../constants/languages';
+import { getLanguageFromPath, replaceLanguageInPath } from '../utils/languageUtils';
 
 interface LanguageDropdownProps {
   // Docusaurus navbar item props
@@ -25,7 +26,6 @@ export default function LanguageDropdown(props: LanguageDropdownProps) {
   const listRef = useRef<HTMLUListElement>(null);
 
   const languagesArray = Object.entries(LANGUAGE_NAMES);
-  const languagePattern = new RegExp(`${baseUrl}(${LANGUAGES.join('|')})/`);
 
   const handleLanguageChange = (newLanguage: Language) => {
     if (newLanguage === language) {
@@ -36,10 +36,11 @@ export default function LanguageDropdown(props: LanguageDropdownProps) {
     setLanguage(newLanguage);
 
     const currentPath = location.pathname;
+    const currentLanguage = getLanguageFromPath(currentPath, baseUrl);
 
-    // Navigate to parallel newLanguage's page
-    if (currentPath.match(languagePattern)) {
-      const newPath = currentPath.replace(languagePattern, `${baseUrl}${newLanguage}/`);
+    // Navigate to parallel newLanguage's page if we're currently in a language-specific page
+    if (LANGUAGES.includes(currentLanguage)) {
+      const newPath = replaceLanguageInPath(currentPath, baseUrl, newLanguage);
       history.push(newPath);
     }
     // No navigation necessary if on a page generated from `/main/` folder (general content)
