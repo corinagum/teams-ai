@@ -130,6 +130,22 @@
   background-color: var(--ifm-color-primary);
 }
 
+/* Mobile responsiveness for LanguageDropdown */
+@media (max-width: 768px) {
+  .language-dropdown .navbar__link {
+    padding: 0.4rem 0.6rem;
+    font-size: 0.85rem;
+  }
+
+  #language-switch-list {
+    min-width: 100px;
+  }
+
+  #language-switch-list button {
+    padding: 0.6rem 0.75rem;
+  }
+}
+
 /* Navbar color mode toggle spacing */
 .navbar__items--right .colorModeToggle {
   margin-left: 0.5rem;
