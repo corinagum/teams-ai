@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 7
 summary: Privacy policy detailing data collection practices using Microsoft Clarity for website analytics and user behavior tracking.
 llms: ignore
 ---
