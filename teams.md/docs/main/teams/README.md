@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 4
 summary: Overview of Teams-specific features and SDK components that enable agent integration with the Microsoft Teams platform.
 ---
 
